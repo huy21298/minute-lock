@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MinuteLock: your day on the Mac desktop and lock screen</title>
+<meta name="description" content="A free Mac app. Calendar, reminders, weather and the moon on glass panels over your wallpaper, and a lock screen clock made of 1,440 dots.">
+<meta property="og:title" content="MinuteLock">
+<meta property="og:description" content="Your Mac desktop, under a sheet of glass.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://huy21298.github.io/minute-lock/">
+<meta property="og:image" content="https://huy21298.github.io/minute-lock/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#060809">
+<link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="preload" href="fonts/Saira-Medium.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: Saira; font-weight: 400; src: url(fonts/Saira-Regular.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Saira; font-weight: 500; src: url(fonts/Saira-Medium.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Saira; font-weight: 600; src: url(fonts/Saira-SemiBold.woff2) format("woff2"); font-display: swap; }
+
+:root {
+  --ground: #060809;
+  --text: #f1f5f6;
+  --soft: #b9c3c8;
+  --line: rgb(255 255 255 / .16);
+  --now: #ff6b2c;
+  --gap: 22px;
+  /* Cỡ của bảng kính nghiêng, theo bề ngang cửa sổ. */
+  --u: clamp(.66px, .0694vw, 1.12px);
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--ground); scroll-behavior: smooth; scroll-padding-top: 110px; -webkit-text-size-adjust: 100%; }
+body { position: relative; isolation: isolate; display: flow-root; color: var(--text); font: 400 18px/1.5 Saira, -apple-system, "PingFang SC", sans-serif; overflow-x: clip; }
+img, canvas { display: block; max-width: 100%; }
+img { height: auto; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--now); outline-offset: 4px; }
+.wrap { width: min(1240px, 100% - 48px); margin-inline: auto; }
+h1, h2 { font-weight: 500; text-wrap: balance; }
+h1 { font-size: clamp(42px, 5vw, 76px); line-height: 1.08; letter-spacing: -.02em; }
+h2 { font-size: clamp(32px, 3.5vw, 50px); line-height: 1.16; letter-spacing: -.015em; }
+
+/* Nền cực quang chỉ nằm ở phần đầu trang */
+.sky { position: absolute; z-index: -1; inset: 0 0 auto;  height: 1080px; background: url(img/sky.webp) 62% top / max(1900px, 125vw) auto no-repeat; -webkit-mask: linear-gradient(#000 62%, transparent); mask: linear-gradient(#000 62%, transparent); }
+
+.bar { position: sticky; z-index: 10; top: 20px; margin-top: 20px; height: 60px; padding: 0 12px 0 12px; border-radius: 30px; display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 16px;
+  background: rgb(22 27 30 / .58); box-shadow: inset 0 1px 0 rgb(255 255 255 / .36), inset 0 0 0 1px rgb(255 255 255 / .13), 0 16px 40px rgb(0 0 0 / .4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); }
+.bar a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 22px; text-decoration: none; }
+.bar a:not(.brand):hover, .bar select:hover { background: rgb(255 255 255 / .1); }
+.bar .brand { gap: 8px; margin-right: auto; padding: 0 10px 0 2px; font-weight: 600; font-size: 19px; }
+.bar select { min-height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.bar option { color: #111; }
+
+.hero { position: relative; margin-top: -80px; padding-top: 80px; height: calc(80px + 850 * var(--u)); min-height: 720px; overflow: hidden; }
+.pitch { position: relative; z-index: 2; padding-top: calc(128 * var(--u)); }
+.pitch h1 { max-width: 8.2em; }
+.pitch p { max-width: min(25em, 40vw); margin: 24px 0 34px; font-size: 20px; color: #cdd5d9; }
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.button { display: inline-flex; align-items: center; min-height: 56px; padding: 0 30px; border-radius: 28px; background: var(--text); color: #0a0d0e; font-weight: 600; font-size: 18px; text-decoration: none; transition: background .2s; }
+.button:hover { background: #fff; box-shadow: 0 0 0 5px rgb(255 255 255 / .16); }
+.button:active { background: #d5dcdf; }
+.soft { color: var(--soft); font-size: 16px; }
+
+.stage { position: absolute; top: 80px; left: calc(50% + -34 * var(--u)); width: calc(1320 * var(--u)); height: calc(850 * var(--u)); perspective: calc(2200 * var(--u)); }
+.board { position: absolute; inset: 0; transform-origin: 0 40%; transform: rotateY(calc(-20deg + var(--turn, 0deg))) rotateX(calc(8deg + var(--nod, 0deg))) rotateZ(2deg); transition: transform .5s cubic-bezier(.2, .7, .3, 1); animation: lean 1.3s cubic-bezier(.2, .7, .2, 1) backwards; }
+.board img { position: absolute; max-width: none; filter: drop-shadow(0 30px 40px rgb(0 0 0 / .6)); }
+@keyframes lean { from { transform: none; opacity: 0; } }
+
+section { padding-top: clamp(72px, 8vw, 128px); }
+#features { padding-top: 40px; }
+section h2 { margin-bottom: clamp(28px, 3vw, 44px); }
+.pair { display: grid; gap: var(--gap); }
+.one { grid-template-columns: 848fr 370fr; }
+.two { grid-template-columns: 456fr 762fr; margin-top: 64px; }
+.stack { display: grid; gap: var(--gap); align-content: start; }
+figure > img, .stack img { width: 100%; }
+.stack div { display: grid; grid-template-columns: 328fr 197fr; gap: var(--gap); }
+figcaption { margin-top: 18px; color: var(--soft); font-size: 17px; }
+figcaption b { display: block; color: var(--text); font-weight: 600; font-size: 20px; }
+.beside { display: flex; justify-content: space-between; align-items: center; gap: 16px 32px; }
+
+.lock { container-type: inline-size; position: relative; aspect-ratio: 848 / 530; overflow: hidden; border-radius: 28px; background: #07080a; cursor: crosshair; touch-action: pan-y; }
+.lock::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16), inset 0 1px 0 rgb(255 255 255 / .3); pointer-events: none; }
+.lock i { position: absolute; inset: -3%; background: center / cover; filter: blur(5px) brightness(1.2); opacity: 0; transition: opacity .5s; }
+.lock i.on { opacity: 1; }
+.face { position: absolute; inset: 0; padding: 6.6cqw 9cqw 0; font-size: 1.6cqw; color: rgb(255 255 255 / .72); }
+.face b { color: #fff; font-weight: 600; }
+.face div { display: flex; justify-content: space-between; align-items: baseline; }
+.face .date { font-size: 2.2cqw; }
+.face canvas { width: 100%; aspect-ratio: 60 / 24; margin: 2.4cqw 0 3.6cqw; }
+.face p { line-height: 2; }
+.face p span { display: inline-block; min-width: 5.4cqw; }
+.face .meter { text-align: right; }
+.face s { display: inline-block; width: .5cqw; height: .5cqw; margin-left: .55cqw; border-radius: 50%; background: rgb(255 255 255 / .28); vertical-align: middle; }
+.face s:first-of-type { margin-left: 1.4cqw; }
+.face s.on { background: #fff; }
+
+.papers { display: flex; gap: 10px; flex: none; }
+.papers button { width: 72px; height: 46px; padding: 0; border: 0; border-radius: 12px; background: #111 center / 170% no-repeat; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28); cursor: pointer; }
+.papers button:hover { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .7); }
+.papers button[aria-pressed=true] { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--text); }
+
+#install h2 { margin: 0; }
+.track { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); margin: clamp(28px, 3vw, 44px) 0 0; padding: 52px 24px 44px; list-style: none; border-radius: 32px;
+  background: linear-gradient(rgb(255 255 255 / .075), rgb(255 255 255 / .035)); box-shadow: inset 0 1px 0 rgb(255 255 255 / .38), inset 0 0 0 1px rgb(255 255 255 / .13); }
+.track li { position: relative; text-align: center; font-size: 20px; font-weight: 500; text-wrap: balance; }
+.thing { display: flex; justify-content: center; align-items: center; height: 148px; margin-bottom: 18px; }
+/* Hàng chấm nối từ hình này sang hình kế tiếp */
+.track li + li::before { content: ""; position: absolute; top: 70px; left: calc(-50% + 84px); right: calc(50% + 84px); height: 8px; background: radial-gradient(circle, rgb(255 255 255 / .5) 2.4px, transparent 3px) center / 16px 8px space no-repeat; }
+.track li:last-child::before { right: calc(50% + 136px); }
+.file { filter: drop-shadow(0 14px 22px rgb(0 0 0 / .5)); }
+.keys { gap: 10px; }
+kbd { display: grid; place-items: center; width: 66px; height: 66px; border-radius: 17px; font: 500 27px/1 -apple-system, Saira, sans-serif; background: linear-gradient(#343c41, #1f2528); box-shadow: inset 0 1px 0 rgb(255 255 255 / .5), inset 0 0 0 1px rgb(255 255 255 / .12), 0 5px 0 #0c0f11, 0 16px 24px rgb(0 0 0 / .5); }
+.faq { display: grid; grid-template-columns: 456fr 762fr; gap: 24px var(--gap); padding-bottom: 120px; }
+details { border-top: 1px solid var(--line); }
+details:last-child { border-bottom: 1px solid var(--line); }
+summary { display: flex; justify-content: space-between; align-items: center; gap: 20px; min-height: 68px; padding: 14px 0; font-weight: 500; font-size: 20px; line-height: 1.35; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; flex: none; width: 10px; height: 10px; margin: -5px 4px 0 0; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; }
+details[open] summary::after { transform: translateY(5px) rotate(225deg); }
+details p { max-width: 36em; padding-bottom: 24px; color: var(--soft); }
+
+footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--soft); font-size: 15px; }
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 40px; }
+footer a { text-underline-offset: 3px; }
+
+@media (max-width: 900px) {
+  :root { --u: clamp(.6px, .145vw, 1px); --gap: 16px; }
+  .sky { height: 1180px; background: linear-gradient(var(--ground) 300px, rgb(6 8 9 / .3) 560px), url(img/sky.webp) 74% top / 1700px auto no-repeat; }
+  .bar { top: 12px; margin-top: 12px; }
+  .bar .more { display: none; }
+  .hero { margin-top: -72px; height: auto; padding-bottom: 0; }
+  .pitch { padding-top: 64px; }
+  .pitch p { max-width: 27em; font-size: 18px; margin: 18px 0 28px; }
+  .stage { position: relative; top: 0; left: 20px; height: calc(800 * var(--u)); margin-top: 8px; }
+  .one, .two { grid-template-columns: 1fr; gap: 44px; }
+  .two { margin-top: 44px; }
+  .beside { flex-direction: column; align-items: flex-start; }
+  .lock { border-radius: 20px; aspect-ratio: 4 / 3; }
+  .face { padding: 9cqw 6cqw 0; font-size: 2.9cqw; }
+  .face .date { font-size: 3.6cqw; }
+  .face s { width: .8cqw; height: .8cqw; margin-left: .5cqw; }
+  .face p span { min-width: 9cqw; }
+  .faq { grid-template-columns: 1fr; padding-bottom: 72px; }
+  #install .soft { order: 1; }
+}
+@media (max-width: 760px) {
+  .track { grid-template-columns: 1fr; gap: 62px; padding: 36px 20px; }
+  .thing { height: 124px; margin-bottom: 12px; }
+  .track li + li::before, .track li:last-child::before { top: -49px; left: calc(50% - 4px); right: auto; width: 8px; height: 40px; background-size: 8px 13px; background-repeat: repeat-y; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-transparency: reduce) { .bar { background: #15191c; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+</style>
+</head>
+<body>
+<div class="sky"></div>
+
+<header class="wrap bar">
+  <a class="brand" href="#top"><img src="img/icon.png" alt="" width="40" height="40">MinuteLock</a>
+  <a class="more" href="#features" data-t="navFeatures">Features</a>
+  <a class="more" href="#install" data-t="navInstall">Install</a>
+  <a class="more" href="https://github.com/huy21298/minute-lock">GitHub</a>
+  <select id="language" aria-label="Language">
+    <option value="en">English</option>
+    <option value="vi">Tiếng Việt</option>
+    <option value="zh">简体中文</option>
+  </select>
+</header>
+
+<main id="top">
+  <div class="hero" id="hero">
+    <div class="wrap pitch">
+      <h1 data-t="title">Your desktop, under glass.</h1>
+      <p data-t="lead">Calendar, reminders, weather and the moon, right on your wallpaper. Lock your Mac, and 1,440 dots count every minute of the day.</p>
+      <div class="get">
+        <a class="button" href="https://github.com/huy21298/minute-lock/releases/latest/download/MinuteLock.zip" data-t="download">Download for Mac</a>
+        <span class="soft" data-t="needs">Free, macOS 14 or later</span>
+      </div>
+    </div>
+    <div class="stage" aria-hidden="true">
+      <div class="board" id="board">
+        <img src="img/panel-left.webp" alt="" style="width:calc(430*var(--u));left:0;top:calc(40*var(--u))">
+        <img src="img/panel-moon.webp" alt="" style="width:calc(323*var(--u));left:calc(450*var(--u));top:calc(40*var(--u))">
+        <img src="img/panel-almanac.webp" alt="" style="width:calc(323*var(--u));left:calc(450*var(--u));top:calc(520*var(--u))">
+        <img src="img/panel-folders.webp" alt="" style="width:calc(470*var(--u));left:calc(793*var(--u));top:calc(40*var(--u))">
+        <img src="img/panel-today.webp" alt="" style="width:calc(470*var(--u));left:calc(793*var(--u));top:calc(191*var(--u))">
+      </div>
+    </div>
+  </div>
+
+  <section class="wrap" id="features">
+    <div class="pair one">
+      <figure>
+        <div class="lock" id="clock" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="1439" aria-label="Minute of the day">
+          <i data-w="orbit" class="on" style="background-image:url(img/orbit.webp)"></i>
+          <div class="face" aria-hidden="true">
+            <div class="date"><b id="date"></b><span data-t="sky">33° Cloudy</span></div>
+            <canvas></canvas>
+            <div><p><span>12:30</span> <b data-t="e1">Lunch with Mai</b><br><span>15:00</span> <b data-t="e2">Design review</b></p>
+            <p class="meter"><span data-t="memory">Memory</span><em data-n="9"></em><br><span data-t="battery">Battery</span><em data-n="13"></em></p></div>
+          </div>
+        </div>
+        <figcaption class="beside">
+          <div><b data-t="c1">Lock screen</b><span data-t="c1d">One dot for every minute. Move across them to travel through the day.</span></div>
+          <div class="papers" id="papers" role="group" aria-label="Wallpaper">
+            <button type="button" data-w="wave" aria-pressed="false" aria-label="Wave"></button>
+            <button type="button" data-w="orbit" aria-pressed="true" aria-label="Orbit"></button>
+            <button type="button" data-w="aurora" aria-pressed="false" aria-label="Aurora"></button>
+            <button type="button" data-w="spiral" aria-pressed="false" aria-label="Spiral"></button>
+          </div>
+        </figcaption>
+      </figure>
+      <figure>
+        <img src="img/panel-moon.webp" width="900" height="1287" loading="lazy" alt="Moon panel: a dotted waning crescent, 35% lit, sunrise 06:11 and sunset 17:41" data-alt="moonAlt">
+        <figcaption><b data-t="c2">The moon tonight</b><span data-t="c2d">Worked out on your Mac, no connection needed.</span></figcaption>
+      </figure>
+    </div>
+    <div class="pair two">
+      <figure>
+        <img src="img/panel-today.webp" width="1200" height="1303" loading="lazy" alt="Events for today and tomorrow, hour by hour" data-alt="todayAlt">
+        <figcaption><b data-t="c3">Today and tomorrow</b><span data-t="c3d">Events from the Calendar app, side by side.</span></figcaption>
+      </figure>
+      <figure>
+        <div class="stack">
+          <img src="img/panel-folders.webp" width="1400" height="393" loading="lazy" alt="Folder shortcuts: Downloads, Documents, Pictures, Applications" data-alt="foldersAlt">
+          <div>
+          <img src="img/panel-almanac.webp" width="1050" height="589" loading="lazy" alt="Vietnamese almanac: the name of the day and its auspicious hours" data-alt="almanacAlt">
+          <img src="img/panel-reminders.webp" width="621" height="579" loading="lazy" alt="Three reminders with due dates" data-alt="remindersAlt">
+          </div>
+        </div>
+        <figcaption><b data-t="c4">Folders, almanac and reminders</b><span data-t="c4d">Open a folder, look up any lunar date from 1800 to 2199, or tick off a reminder.</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="wrap" id="install">
+    <div class="beside">
+      <h2 data-t="navInstall">Install</h2>
+      <div class="get">
+        <span class="soft" data-t="signed">Checked by Apple, for Apple silicon and Intel</span>
+        <a class="button" href="https://github.com/huy21298/minute-lock/releases/latest/download/MinuteLock.zip" data-t="download">Download for Mac</a>
+      </div>
+    </div>
+    <ol class="track">
+      <li>
+        <div class="thing"><svg class="file" viewBox="0 0 88 112" width="88" height="112" aria-hidden="true">
+          <path d="M14 1h44l29 29v68a13 13 0 0 1-13 13H14A13 13 0 0 1 1 98V14A13 13 0 0 1 14 1Z" fill="#eef2f3"/>
+          <path d="M58 1l29 29H68a10 10 0 0 1-10-10Z" fill="#b4bfc4"/>
+          <g fill="#20282c"><circle cx="30" cy="12" r="3.4"/><circle cx="38" cy="20" r="3.4"/><circle cx="30" cy="28" r="3.4"/><circle cx="38" cy="36" r="3.4"/><circle cx="30" cy="44" r="3.4"/><circle cx="38" cy="52" r="3.4"/><circle cx="30" cy="60" r="3.4"/></g>
+          <circle cx="34" cy="76" r="8" fill="#ff6b2c"/>
+        </svg></div>
+        <span data-t="s1">Open the download</span>
+      </li>
+      <li>
+        <div class="thing"><img src="img/icon.png" alt="" width="148" height="148" loading="lazy"></div>
+        <span data-t="s2">Open MinuteLock, it installs itself</span>
+      </li>
+      <li>
+        <div class="thing keys"><kbd aria-label="Control">⌃</kbd><kbd aria-label="Command">⌘</kbd><kbd>Q</kbd></div>
+        <span data-t="s3">Lock your Mac</span>
+      </li>
+    </ol>
+  </section>
+
+  <section class="wrap faq">
+    <h2 data-t="faqTitle">Questions</h2>
+    <div>
+      <details open><summary data-t="q1">Can I still use Touch ID and my password?</summary><p data-t="a1">Yes. MinuteLock is only a picture on top of the lock screen. It ignores the mouse and keyboard, so unlocking works exactly as before.</p></details>
+      <details><summary data-t="q2">What does it do with my calendar?</summary><p data-t="a2">It reads events and reminders on your Mac to show them, and nothing else. They never leave your computer. You can hide event names on the lock screen.</p></details>
+      <details><summary data-t="q3">Does it go online?</summary><p data-t="a3">Only for the weather. It sends the coordinates of the city you picked to Open-Meteo, not your real location. There is no account and no tracking.</p></details>
+      <details><summary data-t="q4">Will a macOS update break it?</summary><p data-t="a4">It might. Apple has no official way to draw on the Mac lock screen, so MinuteLock uses a private part of macOS. If that changes, the lock screen clock stops showing until an update, and your Mac is otherwise unaffected.</p></details>
+      <details><summary data-t="q5">How do I remove it?</summary><p data-t="a5">Click the dotted icon in the menu bar, choose Quit, then drag MinuteLock from Applications to the Trash.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p data-t="foot2">Weather by <a href="https://open-meteo.com">Open-Meteo</a>. Lunar calendar method by <a href="https://www.informatik.uni-leipzig.de/~duc/amlich/">Hồ Ngọc Đức</a>. Typeface Saira. Lock screen technique from <a href="https://github.com/Lakr233/SkyLightWindow">SkyLightWindow</a>.</p>
+    <a href="https://github.com/huy21298/minute-lock">GitHub</a>
+  </div>
+</footer>
+
+<script>
+"use strict";
+const TEXT = {
+  vi: {
+    docTitle: "MinuteLock: cả ngày của bạn trên desktop và màn hình khóa Mac",
+    navFeatures: "Tính năng", navInstall: "Cài đặt",
+    title: "Desktop của bạn, sau một lớp kính.",
+    lead: "Lịch, lời nhắc, thời tiết và mặt trăng nằm ngay trên hình nền. Khóa máy lại, 1.440 chấm đếm từng phút trong ngày.",
+    download: "Tải cho Mac", needs: "Miễn phí, macOS 14 trở lên",
+    sky: "33° Nhiều mây", e1: "Ăn trưa với Mai", e2: "Duyệt thiết kế", memory: "Bộ nhớ", battery: "Pin",
+    c1: "Màn hình khóa", c1d: "Mỗi chấm là một phút. Rê qua để đi hết một ngày.",
+    c2: "Trăng đêm nay", c2d: "Tính ngay trên máy, không cần mạng.",
+    c3: "Hôm nay và ngày mai", c3d: "Sự kiện từ app Lịch, đặt cạnh nhau.",
+    c4: "Thư mục, lịch vạn niên và lời nhắc", c4d: "Mở thư mục, tra ngày âm từ năm 1800 đến 2199, hoặc đánh dấu xong một lời nhắc.",
+    moonAlt: "Khung mặt trăng: lưỡi liềm cuối tháng vẽ bằng chấm, sáng 35%, mặt trời mọc 06:11, lặn 17:41", todayAlt: "Sự kiện hôm nay và ngày mai, chia theo giờ",
+    foldersAlt: "Lối tắt thư mục: Tải về, Tài liệu, Hình ảnh, Ứng dụng", almanacAlt: "Lịch vạn niên: tên ngày và các giờ hoàng đạo", remindersAlt: "Ba lời nhắc kèm hạn",
+    faqTitle: "Hỏi đáp",
+    s1: "Mở file vừa tải", s2: "Mở MinuteLock, app tự cài", s3: "Khóa máy",
+    signed: "Đã được Apple kiểm tra, chạy trên Apple silicon và Intel", q1: "Touch ID và mật khẩu còn dùng được không?", a1: "Có. MinuteLock chỉ là hình vẽ nằm trên màn hình khóa. Nó không nhận chuột hay bàn phím, nên mở khóa vẫn y như trước.", q2: "App làm gì với lịch của tôi?", a2: "App chỉ đọc sự kiện và lời nhắc ngay trên máy để hiển thị. Không có gì được gửi ra ngoài. Bạn có thể ẩn tên sự kiện trên màn hình khóa.", q3: "App có dùng mạng không?", a3: "Chỉ để lấy thời tiết. App gửi tọa độ của thành phố bạn chọn cho Open-Meteo, không phải vị trí thật. Không cần tài khoản, không theo dõi.", q4: "Cập nhật macOS có làm hỏng app không?", a4: "Có thể. Apple chưa có cách chính thức để vẽ lên màn hình khóa của Mac, nên MinuteLock dùng một phần riêng của macOS. Nếu phần đó thay đổi, đồng hồ sẽ không hiện cho tới khi app được cập nhật, còn máy vẫn bình thường.", q5: "Gỡ app thế nào?", a5: "Bấm biểu tượng lưới chấm trên menu bar, chọn Thoát, rồi kéo MinuteLock từ Applications vào Thùng rác.", foot2: 'Thời tiết: <a href="https://open-meteo.com">Open-Meteo</a>. Thuật toán âm lịch: <a href="https://www.informatik.uni-leipzig.de/~duc/amlich/">Hồ Ngọc Đức</a>. Font Saira. Cách vẽ lên màn hình khóa: <a href="https://github.com/Lakr233/SkyLightWindow">SkyLightWindow</a>.',
+    clockLabel: "Phút trong ngày", minute: (time, n) => `${time}, phút thứ ${n.toLocaleString("vi")} trong 1.440`,
+    paperLabel: "Hình nền", papers: { wave: "Sóng", orbit: "Quỹ đạo", aurora: "Cực quang", spiral: "Xoắn ốc" },
+  },
+  zh: {
+    docTitle: "MinuteLock：把一天放在 Mac 桌面和锁屏上",
+    navFeatures: "功能", navInstall: "安装",
+    title: "你的桌面，覆上一层玻璃。",
+    lead: "日历、提醒事项、天气和月亮，就在壁纸上。锁定 Mac，1440 个圆点数着一天中的每一分钟。",
+    download: "下载 Mac 版", needs: "免费，需要 macOS 14 或更高版本",
+    sky: "33° 多云", e1: "和 Mai 吃午饭", e2: "设计评审", memory: "内存", battery: "电池",
+    c1: "锁屏", c1d: "每个圆点是一分钟。在上面移动，走过一整天。",
+    c2: "今晚的月亮", c2d: "在 Mac 上计算，无需联网。",
+    c3: "今天和明天", c3d: "来自“日历”应用的日程，并排显示。",
+    c4: "文件夹、万年历和提醒事项", c4d: "打开文件夹，查询 1800 至 2199 年的越南农历日期，或勾掉一条提醒。",
+    moonAlt: "月亮面板：用圆点绘制的残月，亮度 35%，日出 06:11，日落 17:41", todayAlt: "今天和明天的日程，按小时排列",
+    foldersAlt: "文件夹快捷方式：下载、文稿、图片、应用程序", almanacAlt: "越南万年历：日名和吉时", remindersAlt: "三条带日期的提醒事项",
+    faqTitle: "常见问题",
+    s1: "打开下载的文件", s2: "打开 MinuteLock，自动安装", s3: "锁定 Mac",
+    signed: "已通过 Apple 检查，支持 Apple 芯片和 Intel", q1: "还能用触控 ID 和密码吗？", a1: "可以。MinuteLock 只是锁屏上的一层画面，不接收鼠标和键盘，解锁方式和以前完全一样。", q2: "它如何使用我的日历？", a2: "只在你的 Mac 上读取日程和提醒事项用于显示，不会离开你的电脑。你可以在锁屏上隐藏日程名称。", q3: "它会联网吗？", a3: "只用于天气。它把你选择的城市坐标发送给 Open-Meteo，而不是你的真实位置。无需账户，没有跟踪。", q4: "macOS 更新会让它失效吗？", a4: "有可能。Apple 没有提供在 Mac 锁屏上绘制的官方方法，因此 MinuteLock 使用了 macOS 的私有部分。如果它发生变化，时钟会暂停显示直到应用更新，Mac 的其他功能不受影响。", q5: "如何移除？", a5: "点按菜单栏中的圆点图标，选择“退出”，然后把 MinuteLock 从“应用程序”拖到废纸篓。", foot2: '天气：<a href="https://open-meteo.com">Open-Meteo</a>。农历算法：<a href="https://www.informatik.uni-leipzig.de/~duc/amlich/">Hồ Ngọc Đức</a>。字体 Saira。锁屏绘制方法：<a href="https://github.com/Lakr233/SkyLightWindow">SkyLightWindow</a>。',
+    clockLabel: "一天中的分钟", minute: (time, n) => `${time}，1440 分钟中的第 ${n} 分钟`,
+    paperLabel: "壁纸", papers: { wave: "波浪", orbit: "轨道", aurora: "极光", spiral: "螺旋" },
+  },
+  en: {
+    docTitle: document.title,
+    clockLabel: "Minute of the day", minute: (time, n) => `${time}, minute ${n.toLocaleString("en")} of 1,440`,
+    paperLabel: "Wallpaper", papers: { wave: "Wave", orbit: "Orbit", aurora: "Aurora", spiral: "Spiral" },
+  },
+};
+// Bản tiếng Anh lấy ngay từ HTML, để trang vẫn đọc được khi tắt JavaScript.
+for (const node of document.querySelectorAll("[data-t]")) TEXT.en[node.dataset.t] = node.innerHTML;
+for (const node of document.querySelectorAll("[data-alt]")) TEXT.en[node.dataset.alt] = node.alt;
+
+const $ = id => document.getElementById(id);
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+let language = "en";
+
+function setLanguage(next) {
+  language = TEXT[next] ? next : "en";
+  const words = TEXT[language];
+  document.documentElement.lang = language === "zh" ? "zh-Hans" : language;
+  document.title = words.docTitle;
+  for (const node of document.querySelectorAll("[data-t]")) node.innerHTML = words[node.dataset.t];
+  for (const node of document.querySelectorAll("[data-alt]")) node.alt = words[node.dataset.alt];
+  for (const node of $("papers").children) node.ariaLabel = node.title = words.papers[node.dataset.w];
+  $("papers").ariaLabel = words.paperLabel;
+  $("clock").ariaLabel = words.clockLabel;
+  $("language").value = language;
+  showMinute();
+}
+
+// ---- Đồng hồ: 24 hàng giờ, 60 cột phút, cùng cách ghép chữ số với app.
+const GLYPHS = [
+  "01110 10001 10001 10001 10001 10001 01110", "00100 01100 00100 00100 00100 00100 01110",
+  "01110 10001 00001 00110 01000 10000 11111", "11110 00001 00001 01110 00001 00001 11110",
+  "00010 00110 01010 10010 11111 00010 00010", "11111 10000 11110 00001 00001 10001 01110",
+  "01110 10000 10000 11110 10001 10001 01110", "11111 00001 00010 00100 00100 00100 00100",
+  "01110 10001 10001 01110 10001 10001 01110", "01110 10001 10001 01111 00001 00001 01110",
+].map(glyph => glyph.split(" "));
+
+function digitCells(minute) {
+  const cells = new Set();
+  const h = Math.floor(minute / 60), m = minute % 60;
+  [Math.floor(h / 10), h % 10, Math.floor(m / 10), m % 10].forEach((value, k) => {
+    GLYPHS[value].forEach((line, row) => [...line].forEach((mark, column) => {
+      if (mark === "0") return;
+      for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++)
+        cells.add((5 + row * 2 + dy) * 60 + [5, 17, 33, 45][k] + column * 2 + dx);
+    }));
+  });
+  for (const row of [9, 10, 13, 14]) { cells.add(row * 60 + 29); cells.add(row * 60 + 30); }
+  return cells;
+}
+
+const clock = $("clock"), canvas = clock.querySelector("canvas");
+const minuteNow = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+let shown = minuteNow(), held = false, sweep = 0;
+
+function drawClock() {
+  const box = canvas.getBoundingClientRect(), ratio = Math.min(devicePixelRatio || 1, 3);
+  const w = Math.round(box.width * ratio), h = Math.round(box.height * ratio);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const pen = canvas.getContext("2d"), cell = w / 60, digits = digitCells(shown);
+  pen.clearRect(0, 0, w, h);
+  for (let i = 0; i < 1440; i++) {
+    const x = (i % 60 + .5) * cell, y = (Math.floor(i / 60) + .5) * cell;
+    let size = 3 / 22, color = "rgb(255 255 255 / .34)";
+    if (i < shown) { size = 6 / 22; color = "rgb(255 255 255 / .6)"; }
+    if (digits.has(i)) { size = 17 / 22; color = "#f4f7f8"; }
+    if (i === shown) { size = 18 / 22; color = "#ff6b2c"; }
+    pen.fillStyle = color;
+    pen.beginPath(); pen.arc(x, y, size * cell / 2, 0, 7); pen.fill();
+    if (i === shown) {
+      pen.strokeStyle = "rgb(255 107 44 / .6)"; pen.lineWidth = cell * .1;
+      pen.beginPath(); pen.arc(x, y, cell * .66, 0, 7); pen.stroke();
+    }
+  }
+}
+function showMinute() {
+  const time = `${String(Math.floor(shown / 60)).padStart(2, "0")}:${String(shown % 60).padStart(2, "0")}`;
+  clock.setAttribute("aria-valuenow", shown);
+  clock.setAttribute("aria-valuetext", TEXT[language].minute(time, shown + 1));
+  $("date").textContent = new Date().toLocaleDateString({ en: "en-GB", vi: "vi-VN", zh: "zh-CN" }[language], { weekday: "long", day: "numeric", month: "long" });
+}
+function setMinute(minute) {
+  shown = Math.min(1439, Math.max(0, Math.round(minute)));
+  drawClock(); showMinute();
+}
+/// Trôi dần về phút hiện tại khi thả chuột.
+function travel(to, duration) {
+  cancelAnimationFrame(sweep);
+  const from = shown;
+  if (calm.matches || from === to) return setMinute(to);
+  const begin = performance.now();
+  (function step(time) {
+    const t = Math.min(1, Math.max(0, (time - begin) / duration)), eased = 1 - (1 - t) ** 3;
+    setMinute(from + (to - from) * eased);
+    if (t < 1) sweep = requestAnimationFrame(step);
+  })(begin);
+}
+function scrub(event) {
+  const box = canvas.getBoundingClientRect(), inside = (v, top) => Math.min(top, Math.max(0, Math.floor(v)));
+  held = true; cancelAnimationFrame(sweep);
+  setMinute(inside((event.clientY - box.top) / box.height * 24, 23) * 60 + inside((event.clientX - box.left) / box.width * 60, 59));
+}
+function release() { if (held) { held = false; travel(minuteNow(), 900); } }
+clock.addEventListener("pointermove", scrub);
+clock.addEventListener("pointerdown", scrub);
+for (const name of ["pointerleave", "pointercancel", "blur"]) clock.addEventListener(name, release);
+clock.addEventListener("keydown", event => {
+  const steps = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 60, ArrowUp: -60, PageDown: 180, PageUp: -180 };
+  const target = event.key === "Home" ? 0 : event.key === "End" ? 1439 : steps[event.key] && shown + steps[event.key];
+  if (target === undefined) return;
+  event.preventDefault(); held = true; cancelAnimationFrame(sweep); setMinute(target);
+});
+setInterval(() => { if (!held && shown !== minuteNow()) setMinute(minuteNow()); }, 1000);
+for (const node of document.querySelectorAll("[data-n]"))
+  node.innerHTML = Array.from({ length: 16 }, (_, i) => `<s${i < node.dataset.n ? " class=on" : ""}></s>`).join("");
+
+// ---- Chọn hình nền cho màn hình khóa
+for (const button of $("papers").children) {
+  const url = `url(img/${button.dataset.w}.webp)`;
+  button.style.backgroundImage = url;
+  button.addEventListener("click", () => {
+    let layer = clock.querySelector(`i[data-w=${button.dataset.w}]`);
+    if (!layer) {
+      layer = document.createElement("i");
+      layer.dataset.w = button.dataset.w; layer.style.backgroundImage = url;
+      clock.prepend(layer); layer.getBoundingClientRect();
+    }
+    for (const other of clock.querySelectorAll("i")) other.classList.toggle("on", other === layer);
+    for (const other of $("papers").children) other.ariaPressed = String(other === button);
+  });
+}
+
+// ---- Bảng kính nghiêng nhẹ theo chuột
+if (matchMedia("(hover: hover)").matches) $("hero").addEventListener("pointermove", event => {
+  if (calm.matches) return;
+  $("board").style.setProperty("--turn", `${(event.clientX / innerWidth - .5) * 7}deg`);
+  $("board").style.setProperty("--nod", `${(.5 - event.clientY / innerHeight) * 5}deg`);
+});
+
+// ---- Khởi động
+$("language").addEventListener("change", event => {
+  setLanguage(event.target.value);
+  try { localStorage.setItem("language", language); } catch {}
+});
+let saved = null;
+try { saved = localStorage.getItem("language"); } catch {}
+setLanguage(saved || (navigator.language || "en").slice(0, 2));
+new ResizeObserver(drawClock).observe(canvas);
+</script>
+</body>
+</html>
